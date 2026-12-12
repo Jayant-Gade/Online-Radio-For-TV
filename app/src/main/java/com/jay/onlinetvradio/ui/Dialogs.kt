@@ -48,12 +48,18 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -220,11 +226,13 @@ fun SearchDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(TextFieldValue("")) }
     var results by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
+    var isResultFocused by remember { mutableStateOf(false) }
     val firstResultFocus = remember { FocusRequester() }
     val inputFocus = remember { FocusRequester() }
+    val searchButtonFocus = remember { FocusRequester() }
     var requestFocusOnLoad by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -245,7 +253,7 @@ fun SearchDialog(
     }
 
     fun performSearch() {
-        val trimmed = query.trim()
+        val trimmed = query.text.trim()
         if (trimmed.isBlank()) return
         val server = apiServer
         if (server == null) {
@@ -284,7 +292,17 @@ fun SearchDialog(
 
     val dialogShape = RoundedCornerShape(25.dp)
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (isResultFocused) {
+                isResultFocused = false
+                try {
+                    inputFocus.requestFocus()
+                } catch (_: Exception) {
+                }
+            } else {
+                onDismiss()
+            }
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Column(
@@ -332,6 +350,41 @@ fun SearchDialog(
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(inputFocus)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.Enter, Key.NumPadEnter -> {
+                                        performSearch()
+                                        true
+                                    }
+                                    Key.DirectionDown -> {
+                                        if (results.isNotEmpty()) {
+                                            try {
+                                                firstResultFocus.requestFocus()
+                                            } catch (_: Exception) {
+                                            }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    Key.DirectionRight -> {
+                                        if (query.selection.collapsed && query.selection.end >= query.text.length) {
+                                            try {
+                                                searchButtonFocus.requestFocus()
+                                            } catch (_: Exception) {
+                                            }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    else -> false
+                                }
+                            } else {
+                                false
+                            }
+                        }
                 )
 
                 Spacer(modifier = Modifier.width(6.dp))
@@ -339,9 +392,21 @@ fun SearchDialog(
                 var btnFocused by remember { mutableStateOf(false) }
                 Box(
                     modifier = Modifier
+                        .focusRequester(searchButtonFocus)
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (btnFocused) SearchBarFocused else SearchBarBackground)
                         .onFocusChanged { btnFocused = it.isFocused }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && results.isNotEmpty()) {
+                                try {
+                                    firstResultFocus.requestFocus()
+                                } catch (_: Exception) {
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        }
                         .clickable(onClick = { performSearch() })
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
@@ -368,7 +433,9 @@ fun SearchDialog(
             }
 
             LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { isResultFocused = it.hasFocus },
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 itemsIndexed(results) { index, station ->
@@ -378,7 +445,31 @@ fun SearchDialog(
                             onSelect(station)
                             onDismiss()
                         },
-                        modifier = if (index == 0) Modifier.focusRequester(firstResultFocus) else Modifier
+                        modifier = Modifier
+                            .then(if (index == 0) Modifier.focusRequester(firstResultFocus) else Modifier)
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown) {
+                                    when {
+                                        event.key == Key.Back || event.key == Key.Escape -> {
+                                            try {
+                                                inputFocus.requestFocus()
+                                            } catch (_: Exception) {
+                                            }
+                                            true
+                                        }
+                                        index == 0 && event.key == Key.DirectionUp -> {
+                                            try {
+                                                inputFocus.requestFocus()
+                                            } catch (_: Exception) {
+                                            }
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                } else {
+                                    false
+                                }
+                            }
                     )
                 }
             }

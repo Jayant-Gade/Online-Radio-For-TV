@@ -182,7 +182,8 @@ fun FavoritesSection(
     modifier: Modifier = Modifier
 ) {
     val safeColumns = columns.coerceIn(1, 5)
-    val rows = remember(stations, safeColumns) { stations.chunked(safeColumns) }
+    val stationSnapshot = stations.toList()
+    val rows = remember(stationSnapshot, safeColumns) { stationSnapshot.chunked(safeColumns) }
     val sectionShape = RoundedCornerShape(6.dp)
 
     Column(
