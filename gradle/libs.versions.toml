@@ -13,7 +13,7 @@ constraintlayout = "2.2.1"
 gridlayout = "1.1.0"
 preferenceKtx = "1.2.1"
 material = "1.12.0"
-androidGifDrawable = "1.2.27"
+coilCompose = "2.7.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -32,6 +32,8 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 androidx-gridlayout = { group = "androidx.gridlayout", name = "gridlayout", version.ref = "gridlayout" }
 flexbox = { module = "com.google.android.flexbox:flexbox", version.ref = "flexbox" }
+androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
+coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coilCompose" }
 androidx-preference-ktx = { group = "androidx.preference", name = "preference-ktx", version.ref = "preferenceKtx" }
 material = { module = "com.google.android.material:material", version.ref = "material" }
 [plugins]
