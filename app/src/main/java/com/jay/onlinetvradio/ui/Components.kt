@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +32,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,6 +177,178 @@ fun TopSearchAndSettingsBar(
 }
 
 @Composable
+fun ImportConfigBanner(
+    onImportClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(6.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 5.dp)
+             .padding(top = 5.dp)
+            .clip(shape)
+            .background(if (focused) StationBorderFocused else SectionGradientStart)
+            .border(1.dp, if (focused) Color.White else SectionBorder, shape)
+            .onFocusChanged { focused = it.isFocused }
+            .combinedClickable(onClick = onImportClick)
+            .padding(vertical = 10.dp, horizontal = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = "Import",
+            tint = SectionHeadingText,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(32.dp)
+        )
+        Text(
+            text = "Import Station Set (.json)",
+            color = SectionHeadingText,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 28.dp)
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    iconUrl: String? = null,
+    showStarIcon: Boolean = false
+) {
+    Box(
+        modifier = Modifier
+            .padding(start = 4.dp)
+            .fillMaxWidth()
+            .padding(5.dp)
+    ) {
+        if (showStarIcon) {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = title,
+                tint = SectionHeadingText,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(28.dp)
+            )
+        } else if (!iconUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = iconUrl,
+                contentDescription = title,
+                placeholder = painterResource(id = R.drawable.radio),
+                error = painterResource(id = R.drawable.radio),
+                fallback = painterResource(id = R.drawable.radio),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(4.dp))
+            )
+        }
+
+        Text(
+            text = title,
+            color = SectionHeadingText,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp)
+        )
+    }
+}
+
+@Composable
+fun CustomConfigSection(
+    config: CustomSectionConfig,
+    configColumns: Int,
+    selectedServers: Map<String, Int>,
+    currentStreamUrl: String?,
+    isPlaying: Boolean,
+    onStationClick: (ConfigStationGroup, Int) -> Unit,
+    onStationLongClick: (ConfigStationGroup, Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rows = remember(config, configColumns) {
+        if (configColumns <= 0) {
+            config.stations
+                .groupBy { it.row }
+                .toSortedMap()
+                .values
+                .toList()
+        } else {
+            config.stations.chunked(configColumns.coerceIn(1, 5))
+        }
+    }
+    val sectionShape = RoundedCornerShape(6.dp)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(5.dp)
+            .clip(sectionShape)
+            .background(
+                brush = Brush.linearGradient(
+                    colors = listOf(SectionGradientStart, SectionGradientEnd),
+                    start = Offset.Zero,
+                    end = Offset(1000f, 1000f)
+                )
+            )
+            .border(width = 1.dp, color = SectionBorder, shape = sectionShape)
+            .padding(horizontal = 5.dp)
+            .padding(bottom = 8.dp)
+    ) {
+        SectionHeader(
+            title = config.sectionTitle,
+            iconUrl = config.sectionIconUrl
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 220.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(rows) { rowGroups ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rowGroups.forEach { group ->
+                        val serverIdx = selectedServers[group.name] ?: 0
+                        val activeServer = group.activeServer(serverIdx)
+                        val displayStation = RadioStation(
+                            name = group.displayName(serverIdx),
+                            iconUrl = activeServer.iconUrl,
+                            link = activeServer.streamUrl,
+                            meta = group.toMetaJson(serverIdx)
+                        )
+                        val isCurrent = currentStreamUrl != null && activeServer.streamUrl == currentStreamUrl
+                        StationButton(
+                            station = displayStation,
+                            isCurrentStation = isCurrent,
+                            isPlaying = isCurrent && isPlaying,
+                            onClick = { onStationClick(group, serverIdx) },
+                            onLongClick = { onStationLongClick(group, serverIdx) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun FavoritesSection(
     stations: List<RadioStation>,
     columns: Int,
@@ -202,15 +379,9 @@ fun FavoritesSection(
             .padding(horizontal = 5.dp)
             .padding(bottom = 10.dp)
     ) {
-        Text(
-            text = "Favorites/Recents",
-            color = SectionHeadingText,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(5.dp)
+        SectionHeader(
+            title = "Favorites/Recents",
+            showStarIcon = true
         )
 
         LazyColumn(

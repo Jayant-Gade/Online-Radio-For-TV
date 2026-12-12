@@ -140,6 +140,207 @@ fun StationContextDialog(
 }
 
 @Composable
+fun ConfigStationContextDialog(
+    group: ConfigStationGroup,
+    selectedIndex: Int,
+    onPlay: () -> Unit,
+    onChangeServer: () -> Unit,
+    onInfo: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val shape = RoundedCornerShape(15.dp)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(InfoDialogGradientStart, InfoDialogGradientCenter, InfoDialogGradientStart)
+                    )
+                )
+                .border(1.dp, InfoDialogBorder, shape)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = group.displayName(selectedIndex),
+                color = SectionHeadingText,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            HorizontalDivider(color = DividerWhite, thickness = 0.5.dp)
+            DialogActionItem(label = "Play", onClick = {
+                onPlay()
+                onDismiss()
+            })
+            if (group.servers.size > 1) {
+                DialogActionItem(label = "Change Server", onClick = {
+                    onDismiss()
+                    onChangeServer()
+                })
+            }
+            DialogActionItem(label = "Info", onClick = {
+                onDismiss()
+                onInfo()
+            })
+        }
+    }
+}
+
+@Composable
+fun ChangeServerDialog(
+    group: ConfigStationGroup,
+    selectedIndex: Int,
+    onSelectServer: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val shape = RoundedCornerShape(15.dp)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .clip(shape)
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(InfoDialogGradientStart, InfoDialogGradientCenter, InfoDialogGradientStart)
+                    )
+                )
+                .border(1.dp, InfoDialogBorder, shape)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Change Server - ${group.name}",
+                color = SectionHeadingText,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            HorizontalDivider(color = DividerWhite, thickness = 0.5.dp)
+
+            group.servers.forEachIndexed { index, server ->
+                val baseLabel = server.subname.ifBlank { "Server ${index + 1}" }
+                val details = listOf(server.language, server.country)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • ")
+                val fullLabel = buildString {
+                    append(baseLabel)
+                    if (details.isNotEmpty()) append(" ($details)")
+                    if (index == selectedIndex) append(" ✓")
+                }
+                DialogActionItem(
+                    label = fullLabel,
+                    onClick = {
+                        onSelectServer(index)
+                        onDismiss()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SectionSettingsDialog(
+    isCustomSection: Boolean,
+    sectionTitle: String,
+    currentColumns: Int,
+    swapSections: Boolean,
+    onSelectColumns: (Int) -> Unit,
+    onToggleSwap: (Boolean) -> Unit,
+    onReimportConfig: (() -> Unit)? = null,
+    onClearConfig: (() -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    val shape = RoundedCornerShape(15.dp)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.9f)
+                .heightIn(max = 540.dp)
+                .clip(shape)
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(InfoDialogGradientStart, InfoDialogGradientCenter, InfoDialogGradientStart)
+                    )
+                )
+                .border(1.dp, InfoDialogBorder, shape)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "$sectionTitle Settings",
+                color = SectionHeadingText,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            HorizontalDivider(color = DividerWhite, thickness = 0.5.dp)
+
+            Text(
+                text = "Column Count",
+                color = SectionHeadingText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            if (isCustomSection) {
+                DialogActionItem(
+                    label = "Default (Config Rows)" + if (currentColumns <= 0) " ✓" else "",
+                    onClick = { onSelectColumns(0) }
+                )
+            }
+            (1..5).forEach { count ->
+                DialogActionItem(
+                    label = "$count Column" + if (currentColumns == count) " ✓" else "",
+                    onClick = { onSelectColumns(count) }
+                )
+            }
+
+            HorizontalDivider(color = DividerWhite, thickness = 0.5.dp)
+
+            SettingSwitchRow(
+                title = "Swap Section Position",
+                summary = if (swapSections) "Custom section is below Favorites/Recents." else "Custom section is above Favorites/Recents.",
+                checked = swapSections,
+                onCheckedChange = onToggleSwap
+            )
+
+            if (isCustomSection) {
+                HorizontalDivider(color = DividerWhite, thickness = 0.5.dp)
+                if (onReimportConfig != null) {
+                    DialogActionItem(
+                        label = "Import / Replace Config (.json)",
+                        onClick = {
+                            onDismiss()
+                            onReimportConfig()
+                        }
+                    )
+                }
+                if (onClearConfig != null) {
+                    DialogActionItem(
+                        label = "Remove Imported Config",
+                        onClick = {
+                            onClearConfig()
+                            onDismiss()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DialogActionItem(
     label: String,
     onClick: () -> Unit
@@ -558,8 +759,8 @@ fun SettingsDialog(
             HorizontalDivider(color = DividerWhite, thickness = 0.5.dp)
 
             SettingSwitchRow(
-                title = "Enable Default/Indian Radio station section.",
-                summary = "Change requires restart.",
+                title = "Enable Custom Station Set Section",
+                summary = "Show Import Station Set button / imported section above Favorites.",
                 checked = settings.enableDefaultSection,
                 onCheckedChange = { onUpdate(settings.copy(enableDefaultSection = it)) }
             )

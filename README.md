@@ -168,6 +168,59 @@ Note:-Some features like Indian Default Stations was removed but will come in fu
 
 </td></tr></table>
 
+### <img align="left" src="images/menu.svg" width="30" alt="Config" />  <ins>Import Custom Station Config (JSON)</ins>
+* Click **Import Station Set (.json)** above Favorites/Recents to load a custom section (can be toggled in Settings).
+* Stations sharing the same `name` are grouped into a single button (positioned at the first occurrence) with a **Change Server** option in the long-press context menu, showing `subname` in brackets and in the server list.
+
+```json
+{
+  "sectionTitle": "Indian Radio Stations",
+  "sectionIconUrl": "https://example.com/section-icon.png",
+  "stations": [
+    {
+      "name": "Radio City Freedom",
+      "subname": "",
+      "iconUrl": "https://example.com/radio-city-freedom.png",
+      "streamUrl": "https://stream.example.com/rcf",
+      "row": 1,
+      "country": "India",
+      "tags": "Indian Music",
+      "language": "Hindi"
+    },
+    {
+      "name": "Big FM",
+      "subname": "Mumbai",
+      "iconUrl": "https://example.com/big-fm.png",
+      "streamUrl": "https://stream.example.com/bigfm",
+      "row": 1,
+      "country": "India",
+      "tags": "Bollywood",
+      "language": "Marathi"
+    },
+    {
+      "name": "Vividh Bharati",
+      "subname": "All India",
+      "iconUrl": "https://example.com/vividh-bharati.png",
+      "streamUrl": "https://stream.example.com/vb-allindia",
+      "row": 2,
+      "country": "India",
+      "tags": "Classic, All India Radio",
+      "language": "Hindi"
+    },
+    {
+      "name": "Vividh Bharati",
+      "subname": "Nagpur",
+      "iconUrl": "https://example.com/vividh-bharati.png",
+      "streamUrl": "https://stream.example.com/vb-nagpur",
+      "row": 2,
+      "country": "India",
+      "tags": "Regional, All India Radio",
+      "language": "Marathi"
+    }
+  ]
+}
+```
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 

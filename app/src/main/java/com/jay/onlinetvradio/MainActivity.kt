@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,7 +36,13 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.preference.PreferenceManager
 import com.jay.onlinetvradio.ui.AppSettings
+import com.jay.onlinetvradio.ui.ChangeServerDialog
+import com.jay.onlinetvradio.ui.ConfigStationContextDialog
+import com.jay.onlinetvradio.ui.ConfigStationGroup
+import com.jay.onlinetvradio.ui.CustomConfigSection
+import com.jay.onlinetvradio.ui.CustomSectionConfig
 import com.jay.onlinetvradio.ui.FavoritesSection
+import com.jay.onlinetvradio.ui.ImportConfigBanner
 import com.jay.onlinetvradio.ui.InfoDialog
 import com.jay.onlinetvradio.ui.NowPlayingBar
 import com.jay.onlinetvradio.ui.NowPlayingState
@@ -67,7 +75,20 @@ class MainActivity : ComponentActivity() {
     private var showSearchDialog by mutableStateOf(false)
     private var showSettingsDialog by mutableStateOf(false)
     private var contextMenuStation by mutableStateOf<RadioStation?>(null)
+    private var configContextGroup by mutableStateOf<ConfigStationGroup?>(null)
+    private var changeServerGroup by mutableStateOf<ConfigStationGroup?>(null)
     private var infoDialogMeta by mutableStateOf<JSONObject?>(null)
+
+    private var customConfig by mutableStateOf<CustomSectionConfig?>(null)
+    private val selectedServers = mutableStateMapOf<String, Int>()
+
+    private val importConfigLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            importConfigFromUri(uri)
+        }
+    }
 
     private val okHttpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
@@ -89,6 +110,7 @@ class MainActivity : ComponentActivity() {
 
         loadSettings()
         loadDynamicStations()
+        loadCustomConfig()
         initApiServer()
         markFirstRun()
         registerPlayerEvents()
@@ -106,6 +128,32 @@ class MainActivity : ComponentActivity() {
                         onSearchClick = { showSearchDialog = true },
                         onSettingsClick = { showSettingsDialog = true }
                     )
+
+                    if (appSettings.enableDefaultSection) {
+                        val cfg = customConfig
+                        if (cfg == null) {
+                            ImportConfigBanner(
+                                onImportClick = {
+                                    importConfigLauncher.launch(arrayOf("application/json", "*/*"))
+                                }
+                            )
+                        } else {
+                            CustomConfigSection(
+                                config = cfg,
+                                configColumns = appSettings.configColumns,
+                                selectedServers = selectedServers,
+                                currentStreamUrl = nowPlaying.currentStreamUrl,
+                                isPlaying = nowPlaying.isPlaying,
+                                onStationClick = { group, serverIdx ->
+                                    val server = group.activeServer(serverIdx)
+                                    playStationDirect(group.displayName(serverIdx), server.iconUrl, server.streamUrl)
+                                },
+                                onStationLongClick = { group, _ ->
+                                    configContextGroup = group
+                                }
+                            )
+                        }
+                    }
 
                     FavoritesSection(
                         stations = stations,
@@ -175,6 +223,48 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { infoDialogMeta = null }
                     )
                 }
+
+                configContextGroup?.let { group ->
+                    val idx = selectedServers[group.name] ?: 0
+                    val server = group.activeServer(idx)
+                    ConfigStationContextDialog(
+                        group = group,
+                        selectedIndex = idx,
+                        onPlay = {
+                            playStationDirect(group.displayName(idx), server.iconUrl, server.streamUrl)
+                        },
+                        onChangeServer = {
+                            changeServerGroup = group
+                        },
+                        onInfo = {
+                            infoDialogMeta = group.toMetaJson(idx)
+                        },
+                        onDismiss = { configContextGroup = null }
+                    )
+                }
+
+                changeServerGroup?.let { group ->
+                    val currentIdx = selectedServers[group.name] ?: 0
+                    ChangeServerDialog(
+                        group = group,
+                        selectedIndex = currentIdx,
+                        onSelectServer = { newIdx ->
+                            val oldDisplayName = group.displayName(currentIdx)
+                            saveSelectedServer(group.name, newIdx)
+                            val newServer = group.activeServer(newIdx)
+                            if (nowPlaying.currentStreamName == oldDisplayName ||
+                                nowPlaying.currentStreamName == group.name
+                            ) {
+                                playStationDirect(
+                                    group.displayName(newIdx),
+                                    newServer.iconUrl,
+                                    newServer.streamUrl
+                                )
+                            }
+                        },
+                        onDismiss = { changeServerGroup = null }
+                    )
+                }
             }
         }
     }
@@ -185,6 +275,8 @@ class MainActivity : ComponentActivity() {
             enableDefaultSection = prefs.getBoolean("enable_default_section", true),
             enablePlayingGif = prefs.getBoolean("enable_playing_gif", true),
             favColumns = prefs.getString("fav_columns", "3")?.toIntOrNull() ?: 3,
+            configColumns = prefs.getInt("config_columns", 0),
+            swapSections = prefs.getBoolean("swap_sections", false),
             enableHttp = prefs.getBoolean("enable_http", false),
             enableHttpOther = prefs.getBoolean("enable_http_other", false),
             enableLogWindow = prefs.getBoolean("enable_log_window", false)
@@ -198,10 +290,74 @@ class MainActivity : ComponentActivity() {
             putBoolean("enable_default_section", updated.enableDefaultSection)
             putBoolean("enable_playing_gif", updated.enablePlayingGif)
             putString("fav_columns", updated.favColumns.toString())
+            putInt("config_columns", updated.configColumns)
+            putBoolean("swap_sections", updated.swapSections)
             putBoolean("enable_http", updated.enableHttp)
             putBoolean("enable_http_other", updated.enableHttpOther)
             putBoolean("enable_log_window", updated.enableLogWindow)
         }
+    }
+
+    private fun loadCustomConfig() {
+        val stationPrefs = getSharedPreferences("stations_prefs", MODE_PRIVATE)
+        val rawJson = stationPrefs.getString("custom_config_json", null) ?: return
+        try {
+            val parsed = CustomSectionConfig.fromJson(rawJson)
+            customConfig = parsed
+            selectedServers.clear()
+            parsed.stations.forEach { group ->
+                val savedIdx = stationPrefs.getInt("config_selected_server_${group.name}", 0)
+                selectedServers[group.name] = savedIdx.coerceIn(0, (group.servers.size - 1).coerceAtLeast(0))
+            }
+        } catch (e: Exception) {
+            Log.e("ConfigImport", "Failed to load saved config", e)
+        }
+    }
+
+    private fun saveSelectedServer(stationName: String, index: Int) {
+        selectedServers[stationName] = index
+        val stationPrefs = getSharedPreferences("stations_prefs", MODE_PRIVATE)
+        stationPrefs.edit {
+            putInt("config_selected_server_$stationName", index)
+        }
+    }
+
+    private fun importConfigFromUri(uri: Uri) {
+        try {
+            val json = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: throw IOException("Unable to read selected file")
+            val parsed = CustomSectionConfig.fromJson(json)
+            val stationPrefs = getSharedPreferences("stations_prefs", MODE_PRIVATE)
+            stationPrefs.edit {
+                putString("custom_config_json", json)
+            }
+            customConfig = parsed
+            selectedServers.clear()
+            parsed.stations.forEach { group ->
+                val savedIdx = stationPrefs.getInt("config_selected_server_${group.name}", 0)
+                selectedServers[group.name] = savedIdx.coerceIn(0, (group.servers.size - 1).coerceAtLeast(0))
+            }
+            Toast.makeText(
+                this,
+                "Imported \"${parsed.sectionTitle}\" (${parsed.stations.size} stations)",
+                Toast.LENGTH_LONG
+            ).show()
+            log("Imported config: ${parsed.sectionTitle}")
+        } catch (e: Exception) {
+            Toast.makeText(this, "Invalid config file: ${e.message}", Toast.LENGTH_LONG).show()
+            log("Config import failed: ${e.message}")
+        }
+    }
+
+    private fun clearCustomConfig() {
+        val stationPrefs = getSharedPreferences("stations_prefs", MODE_PRIVATE)
+        stationPrefs.edit {
+            remove("custom_config_json")
+        }
+        customConfig = null
+        selectedServers.clear()
+        Toast.makeText(this, "Imported config removed", Toast.LENGTH_SHORT).show()
+        log("Removed imported config")
     }
 
     private fun markFirstRun() {
